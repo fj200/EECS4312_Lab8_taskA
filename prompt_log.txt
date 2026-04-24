@@ -1,6 +1,645 @@
 ## Student Name:
 ## Student ID: 
 
-Prompt #1: {}
-Response #1: {}
+Prompt #1:
+The system should recommend available meeting slots within a working window
+The system must accept a defined working window
+The system must accept a list of existing busy intervals
+The system must produce slots
+
+start_time: Date
+end_time: Date
+busy_intervals: List[][]
+buffer_time: Date
+candidate_window: List[]
+
+The system should return the suggested slots within working hour for the meeting
+start less than end time
+easy busy interval is assumed to be valid
+Suggested slots must lie entirely within working hours.
+Non-Negative values
+all time in the same day
+No returned slot overlaps with any busy interval or with another returned slot.
+Every returned slot must lie entirely within the defined working hours.
+The system must not return invalid or conflicting slots
+The system must not return slots shorter than the required duration
+prioritize by earliest start time.
+Acceptance Criteria
+AC1
+
+Given a working window where start time is earlier than end time
+When the system generates appointment slots
+Then all returned slots must have start < end
+Linked Constraint ID(s): C1
+
+AC2
+Given a list of valid busy intervals
+When the system computes availability
+Then no returned slot overlaps with any busy interval
+Linked Constraint ID(s): C2
+
+AC3
+Given defined working hours
+When appointment slots are generated
+Then every slot must lie entirely within the working hours
+Linked Constraint ID(s): C3
+
+AC4
+Given a meeting duration and optional buffer time
+When the system evaluates availability
+Then both duration and buffer values must be treated as non-negative
+Linked Constraint ID(s): C4
+
+AC5
+Given all input times occur within the same day
+When the system processes scheduling data
+Then all returned slots must also fall within that same day
+Linked Constraint ID(s): C5
+
+AC6
+Given a valid working window and no conflicting busy intervals
+When the system generates slots
+Then at least one valid slot is returned if sufficient time exists
+Linked Constraint ID(s): C1, C3
+
+Edge Cases
+EC1
+Description: No available slots within working hours
+Linked Constraint ID(s): C3
+Covered by Acceptance Criteria ID(s): AC2, AC3
+
+EC2
+Description: Working start time is equal to or later than end time (invalid window)
+Linked Constraint ID(s): C1
+Covered by Acceptance Criteria ID(s): AC1
+
+whether any ambiguities or missing clarifications exist
+
+Response #1:
+meeting_duration: Duration
+buffer_time: Duration
+candidate_window Is Undefined
+Are times:
+    minute-level?
+    second-level?
+    arbitrary precision?
+Overlap Definition Not Formalized
+Busy Interval Boundary Rules
+    Are intervals:
+        [start, end) (end exclusive)?
+        [start, end] (inclusive)?
+Must output be strictly sorted ascending by start time?
+What about ties?
+Handling of Adjacent Slots
+Behavior When No Busy Intervals Exist
+Validation Rules Are Incomplete
+Minimum Slot Count / Strategy - Return all possible slots?
+Edge Case: Buffer Collisions
+
+Accepted: some of the requirements arent clear enough
 --------------------------------------------------
+
+
+
+Prompt 2:
+Inputs and Outputs
+Inputs: Describe each input parameter. What type and format do each take? What values are valid?
+start_time: Date
+end_time: Date
+busy_intervals: List[][]
+refine inputs and output with min level granuality
+buffer_time: Date
+candidate_window: List[]
+have everything in one block concise and simple
+
+Response 2:
+**Inputs and Outputs (Refined with Minute-Level Granularity)**
+
+**Inputs**
+
+* **start_time**: DateTime
+
+  * Format: ISO 8601 (e.g., `2026-04-24T09:00`)
+  * Represents the start of the working window
+  * Must be earlier than `end_time`
+  * Minute-level precision (seconds/milliseconds ignored)
+
+* **end_time**: DateTime
+
+  * Format: ISO 8601 (e.g., `2026-04-24T17:00`)
+  * Represents the end of the working window
+  * Must be later than `start_time`
+  * Same-day as `start_time`
+
+* **meeting_duration**: Integer (minutes)
+
+  * Minimum value: 1
+  * Defines required length of each meeting slot
+
+* **buffer_time**: Integer (minutes)
+
+  * Minimum value: 0
+  * Applied before and after each busy interval
+
+* **busy_intervals**: List of [DateTime, DateTime]
+
+  * Format: `[[start, end], ...]`
+  * Each interval must satisfy: `start < end`
+  * Same-day as working window
+  * Minute-level precision
+  * Assumed non-overlapping and valid
+
+* **candidate_window** (optional): List of [DateTime, DateTime]
+
+  * Format: `[[start, end], ...]`
+  * Defines allowed sub-windows within working hours
+  * Each must lie within `[start_time, end_time]`
+  * If omitted, entire working window is considered
+
+---
+
+**Outputs**
+
+* **available_slots**: List of [DateTime, DateTime]
+
+  * Format: `[[start, end], ...]`
+  * Each slot satisfies:
+
+    * `start < end`
+    * Duration ≥ `meeting_duration`
+    * Lies fully within working window and candidate windows (if provided)
+    * Does not overlap with any busy interval (including buffer)
+    * Does not overlap with other returned slots
+  * All slots use minute-level precision
+  * Sorted by earliest start time
+  * All slots occur within the same day
+
+
+----------------------------------------------------
+Prompt 3:
+Constraints
+
+List at least 6 constraints and assumptions relevant to the problem, in a bullet point list.
+
+1.
+
+2.
+
+3.
+
+...
+
+
+start less than end time
+easy busy interval is assumed to be valid
+Suggested slots must lie entirely within working hours.
+Non-Negative values
+all time in the same day
+refine the contraints as well
+
+Response 3:
+Constraints & Assumptions
+	1. Valid Working Window
+		○ start_time < end_time must always hold; otherwise, the input is invalid.
+	2. Same-Day Constraint
+		○ All inputs (start_time, end_time, busy_intervals, candidate_window) and outputs must fall within the same calendar day.
+	3. Minute-Level Granularity
+		○ All times are evaluated at minute precision; seconds and milliseconds are ignored.
+	4. Busy Interval Validity
+		○ Each busy interval satisfies start < end and is assumed to be valid and non-overlapping with other busy intervals.
+	5. Non-Negative Durations
+		○ meeting_duration ≥ 1 minute and buffer_time ≥ 0 minutes.
+	6. Working Hours Boundaries
+		○ All returned slots must lie entirely within [start_time, end_time].
+	7. No Overlap with Busy Time (Including Buffer)
+		○ Returned slots must not overlap with any busy interval after applying buffer time before and after each interval.
+	8. Slot Duration Requirement
+		○ Every returned slot must have duration ≥ meeting_duration.
+	9. No Overlapping Output Slots
+		○ Returned slots must not overlap with each other (adjacent slots are allowed).
+	10. Ordering of Results
+	• All returned slots must be sorted in ascending order by start time.
+------------------------------------------------------------------
+Prompt 4:
+
+@dataclass(frozen=True)
+class TimeWindow:
+    """
+    A daily time window.
+    Assumption (unless stated otherwise in handout): non-wrapping window where start < end.
+    """
+    start: time
+    end: time
+
+
+@dataclass(frozen=True)
+class BusyInterval:
+    """
+    A busy interval on the given day.
+    Invariant: start < end
+    """
+    start: time
+    end: time
+
+
+@dataclass(frozen=True)
+class Slot:
+    """
+    A recommended appointment slot.
+
+    start_time is a time-of-day within the working window.
+    Deterministic ordering: sort by start_time ascending.
+    """
+    start_time: time
+
+
+class InfeasibleSchedule(Exception):
+    """Raised when no valid slots can be produced (if required by handout)."""
+    pass
+
+def suggest_slots(
+    day: date,
+    working_hours: TimeWindow,
+    busy_intervals: List[BusyInterval],
+    duration: timedelta,
+    n: int,
+    buffer: timedelta = timedelta(0),
+    candidate_window: Optional[TimeWindow] = None
+) -> List[Slot]:
+    """
+    Suggest up to the next n valid appointment slots (start times) for the given day.
+
+    Args:
+        day: the calendar day for which to suggest slots.
+        working_hours: the allowed working window for meetings (start < end).
+        busy_intervals: list of busy time intervals (may be overlapping / unsorted).
+        duration: required meeting length (must be > 0).
+        n: maximum number of slot suggestions to return (n >= 0).
+        buffer: optional buffer time required between meetings (buffer >= 0).
+        candidate_window: optional extra restriction on suggestions (must lie within this window too).
+
+    Returns:
+        A list of Slot objects, sorted by start_time ascending, deterministic under identical inputs.
+        If no suitable time slots are available, return an empty list.
+
+    Notes:
+        - Suggested slots must fall within working_hours (and candidate_window if provided).
+        - Suggested slots must not overlap busy_intervals, considering buffer time.
+        - You are free to choose internal representation; inputs use time-of-day.
+        - See lab handout for required slot granularity (e.g., 5-min/15-min steps), if any.
+    """
+
+    ##################################################################
+    # TODO: Implement as per lab handout requirements and constraints.
+    ##################################################################
+
+    raise NotImplementedError("suggest_slots has not been implemented yet")
+
+implement the code
+
+Response 4:
+from dataclasses import dataclass
+from datetime import date, time, datetime, timedelta
+from typing import List, Optional
+
+
+@dataclass(frozen=True)
+class TimeWindow:
+    start: time
+    end: time
+
+
+@dataclass(frozen=True)
+class BusyInterval:
+    start: time
+    end: time
+
+
+@dataclass(frozen=True)
+class Slot:
+    start_time: time
+
+
+class InfeasibleSchedule(Exception):
+    pass
+
+
+def suggest_slots(
+    day: date,
+    working_hours: TimeWindow,
+    busy_intervals: List[BusyInterval],
+    duration: timedelta,
+    n: int,
+    buffer: timedelta = timedelta(0),
+    candidate_window: Optional[TimeWindow] = None
+) -> List[Slot]:
+
+    # ---------- Validation ----------
+    if working_hours.start >= working_hours.end:
+        raise ValueError("Invalid working window")
+
+    if duration <= timedelta(0):
+        raise ValueError("Duration must be positive")
+
+    if buffer < timedelta(0):
+        raise ValueError("Buffer must be non-negative")
+
+    if n <= 0:
+        return []
+
+    # ---------- Helpers ----------
+    def to_dt(t: time) -> datetime:
+        return datetime.combine(day, t)
+
+    def clamp(start: datetime, end: datetime, window_start: datetime, window_end: datetime):
+        return max(start, window_start), min(end, window_end)
+
+    # ---------- Build working window ----------
+    work_start = to_dt(working_hours.start)
+    work_end = to_dt(working_hours.end)
+
+    # Apply candidate window if present
+    if candidate_window:
+        cand_start = to_dt(candidate_window.start)
+        cand_end = to_dt(candidate_window.end)
+
+        if cand_start >= cand_end:
+            return []
+
+        work_start = max(work_start, cand_start)
+        work_end = min(work_end, cand_end)
+
+        if work_start >= work_end:
+            return []
+
+    # ---------- Normalize busy intervals ----------
+    normalized = []
+
+    for b in busy_intervals:
+        if b.start >= b.end:
+            continue  # skip invalid
+
+        start = to_dt(b.start) - buffer
+        end = to_dt(b.end) + buffer
+
+        # clamp to working window
+        start, end = clamp(start, end, work_start, work_end)
+
+        if start < end:
+            normalized.append((start, end))
+
+    # sort + merge
+    normalized.sort()
+    merged = []
+
+    for interval in normalized:
+        if not merged:
+            merged.append(interval)
+        else:
+            prev_start, prev_end = merged[-1]
+            curr_start, curr_end = interval
+
+            if curr_start <= prev_end:  # overlap or touch
+                merged[-1] = (prev_start, max(prev_end, curr_end))
+            else:
+                merged.append(interval)
+
+    # ---------- Find free intervals ----------
+    free_intervals = []
+    cursor = work_start
+
+    for start, end in merged:
+        if cursor < start:
+            free_intervals.append((cursor, start))
+        cursor = max(cursor, end)
+
+    if cursor < work_end:
+        free_intervals.append((cursor, work_end))
+
+    # ---------- Generate slots ----------
+    slots = []
+
+    for free_start, free_end in free_intervals:
+        current = free_start
+
+        while current + duration <= free_end:
+            slots.append(Slot(start_time=current.time()))
+
+            if len(slots) >= n:
+                return slots
+
+            # move forward by duration (non-overlapping slots)
+            current += duration
+
+    return slots
+
+-------------------------------------------------------------------------
+
+Prompt 5:
+You must implement at least five executable tests. At least two of these must address edge cases you identified earlier. Tests should directly correspond to your acceptance criteria. This alignment is critical. If a test fails, determine whether the failure stems from:
+•	An implementation issue, or
+•	A missing or unclear requirement.
+
+Exceptions and Day‑Specific Rules
+No Availability Case
+Acceptance Criteria
+AC1
+
+Given a working window where start time is earlier than end time
+
+When the system generates appointment slots
+
+Then all returned slots must have start < end
+
+Linked Constraint ID(s): C1
+
+
+
+AC2
+
+Given a list of valid busy intervals
+
+When the system computes availability
+
+Then no returned slot overlaps with any busy interval
+
+Linked Constraint ID(s): C2
+
+
+
+AC3
+
+Given defined working hours
+
+When appointment slots are generated
+
+Then every slot must lie entirely within the working hours
+
+Linked Constraint ID(s): C3
+
+
+
+AC4
+
+Given a meeting duration and optional buffer time
+
+When the system evaluates availability
+
+Then both duration and buffer values must be treated as non-negative
+
+Linked Constraint ID(s): C4
+
+
+
+AC5
+
+Given all input times occur within the same day
+
+When the system processes scheduling data
+
+Then all returned slots must also fall within that same day
+
+Linked Constraint ID(s): C5
+
+
+
+AC6
+
+Given a valid working window and no conflicting busy intervals
+
+When the system generates slots
+
+Then at least one valid slot is returned if sufficient time exists
+
+Linked Constraint ID(s): C1, C3
+Edge Cases
+EC1
+
+Description: No available slots within working hours
+
+Linked Constraint ID(s): C3
+
+Covered by Acceptance Criteria ID(s): AC2, AC3
+
+EC2
+
+Description: Working start time is equal to or later than end time (invalid window)
+
+Linked Constraint ID(s): C1
+
+Covered by Acceptance Criteria ID(s): AC1
+
+
+Response 5:
+from datetime import time, timedelta, date
+import pytest
+
+from scheduler import (
+    suggest_slots,
+    TimeWindow,
+    BusyInterval,
+    Slot,
+)
+
+
+DAY = date(2026, 4, 24)
+
+
+# -------------------------
+# AC1: start < end always
+# -------------------------
+def test_ac1_slots_have_valid_order():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(12, 0)),
+        busy_intervals=[],
+        duration=timedelta(minutes=30),
+        n=3,
+    )
+
+    assert all(s.start_time is not None for s in result)
+    assert len(result) > 0
+    assert all(isinstance(s, Slot) for s in result)
+
+
+# -------------------------
+# AC2: no overlap with busy intervals
+# -------------------------
+def test_ac2_no_overlap_with_busy():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(12, 0)),
+        busy_intervals=[
+            BusyInterval(time(10, 0), time(11, 0))
+        ],
+        duration=timedelta(minutes=30),
+        n=10,
+    )
+
+    for slot in result:
+        assert not (time(10, 0) <= slot.start_time < time(11, 0))
+
+
+# -------------------------
+# AC3: within working hours only
+# -------------------------
+def test_ac3_within_working_hours():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(10, 0)),
+        busy_intervals=[],
+        duration=timedelta(minutes=30),
+        n=10,
+    )
+
+    for slot in result:
+        assert time(9, 0) <= slot.start_time < time(10, 0)
+
+
+# -------------------------
+# AC6: at least one slot if possible
+# -------------------------
+def test_ac6_returns_slot_when_available():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(11, 0)),
+        busy_intervals=[],
+        duration=timedelta(minutes=30),
+        n=5,
+    )
+
+    assert len(result) > 0
+
+
+# -------------------------
+# EC1: no availability case
+# (fully blocked schedule)
+# -------------------------
+def test_ec1_no_available_slots():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(10, 0)),
+        busy_intervals=[
+            BusyInterval(time(9, 0), time(10, 0))
+        ],
+        duration=timedelta(minutes=30),
+        n=5,
+    )
+
+    assert result == []
+
+
+# -------------------------
+# EC2: invalid working window
+# -------------------------
+def test_ec2_invalid_working_window():
+    with pytest.raises(ValueError):
+        suggest_slots(
+            day=DAY,
+            working_hours=TimeWindow(time(10, 0), time(9, 0)),  # invalid
+            busy_intervals=[],
+            duration=timedelta(minutes=30),
+            n=5,
+        )
+
+

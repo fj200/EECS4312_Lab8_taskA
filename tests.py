@@ -179,3 +179,106 @@ def test_a5_buffer_eliminates_small_gaps():
 #################################################################################
 # Add your own additional tests here to cover more cases and edge cases as needed.
 #################################################################################
+
+
+
+
+DAY = date(2026, 4, 24)
+
+
+# -------------------------
+# AC1: start < end always
+# -------------------------
+def test_ac1_slots_have_valid_order():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(12, 0)),
+        busy_intervals=[],
+        duration=timedelta(minutes=30),
+        n=3,
+    )
+
+    assert all(s.start_time is not None for s in result)
+    assert len(result) > 0
+    assert all(isinstance(s, Slot) for s in result)
+
+
+# -------------------------
+# AC2: no overlap with busy intervals
+# -------------------------
+def test_ac2_no_overlap_with_busy():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(12, 0)),
+        busy_intervals=[
+            BusyInterval(time(10, 0), time(11, 0))
+        ],
+        duration=timedelta(minutes=30),
+        n=10,
+    )
+
+    for slot in result:
+        assert not (time(10, 0) <= slot.start_time < time(11, 0))
+
+
+# -------------------------
+# AC3: within working hours only
+# -------------------------
+def test_ac3_within_working_hours():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(10, 0)),
+        busy_intervals=[],
+        duration=timedelta(minutes=30),
+        n=10,
+    )
+
+    for slot in result:
+        assert time(9, 0) <= slot.start_time < time(10, 0)
+
+
+# -------------------------
+# AC6: at least one slot if possible
+# -------------------------
+def test_ac6_returns_slot_when_available():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(11, 0)),
+        busy_intervals=[],
+        duration=timedelta(minutes=30),
+        n=5,
+    )
+
+    assert len(result) > 0
+
+
+# -------------------------
+# EC1: no availability case
+# (fully blocked schedule)
+# -------------------------
+def test_ec1_no_available_slots():
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(9, 0), time(10, 0)),
+        busy_intervals=[
+            BusyInterval(time(9, 0), time(10, 0))
+        ],
+        duration=timedelta(minutes=30),
+        n=5,
+    )
+
+    assert result == []
+
+
+# -------------------------
+# EC2: invalid working window
+# -------------------------
+def test_ec2_invalid_working_window():
+    with pytest.raises(ValueError):
+        suggest_slots(
+            day=DAY,
+            working_hours=TimeWindow(time(10, 0), time(9, 0)),  # invalid
+            busy_intervals=[],
+            duration=timedelta(minutes=30),
+            n=5,
+        )

@@ -98,31 +98,102 @@ def suggest_slots(
     buffer: timedelta = timedelta(0),
     candidate_window: Optional[TimeWindow] = None
 ) -> List[Slot]:
-    """
-    Suggest up to the next n valid appointment slots (start times) for the given day.
 
-    Args:
-        day: the calendar day for which to suggest slots.
-        working_hours: the allowed working window for meetings (start < end).
-        busy_intervals: list of busy time intervals (may be overlapping / unsorted).
-        duration: required meeting length (must be > 0).
-        n: maximum number of slot suggestions to return (n >= 0).
-        buffer: optional buffer time required between meetings (buffer >= 0).
-        candidate_window: optional extra restriction on suggestions (must lie within this window too).
+    # ---------- Validation ----------
+    if working_hours.start >= working_hours.end:
+        raise ValueError("Invalid working window")
 
-    Returns:
-        A list of Slot objects, sorted by start_time ascending, deterministic under identical inputs.
-        If no suitable time slots are available, return an empty list.
+    if duration <= timedelta(0):
+        raise ValueError("Duration must be positive")
 
-    Notes:
-        - Suggested slots must fall within working_hours (and candidate_window if provided).
-        - Suggested slots must not overlap busy_intervals, considering buffer time.
-        - You are free to choose internal representation; inputs use time-of-day.
-        - See lab handout for required slot granularity (e.g., 5-min/15-min steps), if any.
-    """
+    if buffer < timedelta(0):
+        raise ValueError("Buffer must be non-negative")
 
-    ##################################################################
-    # TODO: Implement as per lab handout requirements and constraints.
-    ##################################################################
-    
-    raise NotImplementedError("suggest_slots has not been implemented yet")
+    if n <= 0:
+        return []
+
+    # ---------- Helpers ----------
+    def to_dt(t: time) -> datetime:
+        return datetime.combine(day, t)
+
+    def clamp(start: datetime, end: datetime, window_start: datetime, window_end: datetime):
+        return max(start, window_start), min(end, window_end)
+
+    # ---------- Build working window ----------
+    work_start = to_dt(working_hours.start)
+    work_end = to_dt(working_hours.end)
+
+    # Apply candidate window if present
+    if candidate_window:
+        cand_start = to_dt(candidate_window.start)
+        cand_end = to_dt(candidate_window.end)
+
+        if cand_start >= cand_end:
+            return []
+
+        work_start = max(work_start, cand_start)
+        work_end = min(work_end, cand_end)
+
+        if work_start >= work_end:
+            return []
+
+    # ---------- Normalize busy intervals ----------
+    normalized = []
+
+    for b in busy_intervals:
+        if b.start >= b.end:
+            continue  # skip invalid
+
+        start = to_dt(b.start) - buffer
+        end = to_dt(b.end) + buffer
+
+        # clamp to working window
+        start, end = clamp(start, end, work_start, work_end)
+
+        if start < end:
+            normalized.append((start, end))
+
+    # sort + merge
+    normalized.sort()
+    merged = []
+
+    for interval in normalized:
+        if not merged:
+            merged.append(interval)
+        else:
+            prev_start, prev_end = merged[-1]
+            curr_start, curr_end = interval
+
+            if curr_start <= prev_end:  # overlap or touch
+                merged[-1] = (prev_start, max(prev_end, curr_end))
+            else:
+                merged.append(interval)
+
+    # ---------- Find free intervals ----------
+    free_intervals = []
+    cursor = work_start
+
+    for start, end in merged:
+        if cursor < start:
+            free_intervals.append((cursor, start))
+        cursor = max(cursor, end)
+
+    if cursor < work_end:
+        free_intervals.append((cursor, work_end))
+
+    # ---------- Generate slots ----------
+    slots = []
+
+    for free_start, free_end in free_intervals:
+        current = free_start
+
+        while current + duration <= free_end:
+            slots.append(Slot(start_time=current.time()))
+
+            if len(slots) >= n:
+                return slots
+
+            # move forward by duration (non-overlapping slots)
+            current += duration
+
+    return slots
