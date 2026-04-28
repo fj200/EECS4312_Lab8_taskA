@@ -1,93 +1,101 @@
-## Student Name:
-## Student ID:
-
-"""
-Task A: Appointment Timeslot Recommender (Stub)
-
-In this lab, you will design and implement an Appointment Slot Recommender using an LLM assistant
-as your primary programming collaborator.
-
-You are asked to implement a Python module that recommends available meeting slots within a
-defined working window.
-
-The system must:
-  • Accept working hours (start and end time).
-  • Accept a list of existing busy intervals.
-  • Accept a required meeting duration.
-  • Accept an optional buffer time between meetings.
-  • Optionally restrict suggestions to a candidate time window.
-  • Return chronologically ordered appointment slots that satisfy all constraints.
-
-The system must ensure that:
-  • Suggested slots fall within working hours.
-  • Suggested slots do not overlap busy intervals.
-  • Buffer time is respected when evaluating availability.
-  • Output ordering is deterministic under identical inputs.
-
-The module must preserve the following invariants:
-  • Returned slots must be at least as long as the required duration.
-  • No returned slot may violate buffer constraints.
-  • The returned list must reflect the current system state.
-
-The system must correctly handle non-trivial scenarios such as:
-  • Adjacent busy intervals.
-  • Very small gaps between meetings.
-  • Buffers eliminating otherwise valid availability.
-  • Overlapping or unsorted busy intervals.
-  • A meeting duration longer than any available gap.
-  • No availability within the working window.
-
-Output:
-  The output consists of the next N valid appointment suggestions in chronological order.
-  Behavior must be deterministic under ties (if any).
-
-See the lab handout for full requirements.
-"""
-
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, time
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 
 # ---------------- Data Models ----------------
 
 @dataclass(frozen=True)
 class TimeWindow:
-    """
-    A daily time window.
-    Assumption (unless stated otherwise in handout): non-wrapping window where start < end.
-    """
     start: time
     end: time
 
 
 @dataclass(frozen=True)
 class BusyInterval:
-    """
-    A busy interval on the given day.
-    Invariant: start < end
-    """
     start: time
     end: time
 
 
 @dataclass(frozen=True)
 class Slot:
-    """
-    A recommended appointment slot.
-
-    start_time is a time-of-day within the working window.
-    Deterministic ordering: sort by start_time ascending.
-    """
     start_time: time
 
 
-class InfeasibleSchedule(Exception):
-    """Raised when no valid slots can be produced (if required by handout)."""
-    pass
+# ---------------- Helpers ----------------
+
+def to_datetime(d: date, t: time) -> datetime:
+    return datetime.combine(d, t)
 
 
-# ---------------- Core Function ----------------
+def merge_intervals(intervals: List[BusyInterval]) -> List[BusyInterval]:
+    """Sort and merge overlapping intervals (deterministic preprocessing)."""
+    if not intervals:
+        return []
+
+    intervals = sorted(intervals, key=lambda x: x.start)
+    merged = [intervals[0]]
+
+    for curr in intervals[1:]:
+        last = merged[-1]
+        if curr.start <= last.end:  # overlap or adjacency
+            merged[-1] = BusyInterval(
+                start=last.start,
+                end=max(last.end, curr.end)
+            )
+        else:
+            merged.append(curr)
+
+    return merged
+
+
+def add_buffer(intervals: List[BusyInterval], buffer: timedelta) -> List[BusyInterval]:
+    """Expand intervals by buffer on both sides."""
+    if buffer == timedelta(0):
+        return intervals
+
+    expanded = []
+    for i in intervals:
+        start_dt = datetime.combine(date.today(), i.start) - buffer
+        end_dt = datetime.combine(date.today(), i.end) + buffer
+        expanded.append(
+            BusyInterval(
+                start=start_dt.time(),
+                end=end_dt.time()
+            )
+        )
+    return expanded
+
+
+def get_free_gaps(
+    working: TimeWindow,
+    busy: List[BusyInterval]
+) -> List[tuple]:
+    """Compute free time gaps between busy intervals."""
+    start_dt = datetime.combine(date.today(), working.start)
+    end_dt = datetime.combine(date.today(), working.end)
+
+    busy = sorted(busy, key=lambda x: x.start)
+
+    gaps = []
+    cursor = start_dt
+
+    for b in busy:
+        b_start = datetime.combine(date.today(), b.start)
+        b_end = datetime.combine(date.today(), b.end)
+
+        if cursor < b_start:
+            gaps.append((cursor, b_start))
+
+        cursor = max(cursor, b_end)
+
+    if cursor < end_dt:
+        gaps.append((cursor, end_dt))
+
+    return gaps
+
+
+# ---------------- Main Function ----------------
 
 def suggest_slots(
     day: date,
@@ -99,101 +107,47 @@ def suggest_slots(
     candidate_window: Optional[TimeWindow] = None
 ) -> List[Slot]:
 
-    # ---------- Validation ----------
+    # 1. Validate input
     if working_hours.start >= working_hours.end:
-        raise ValueError("Invalid working window")
+        return ["Invalid working hours"]
 
     if duration <= timedelta(0):
-        raise ValueError("Duration must be positive")
+        return ["Invalid duration"]
 
-    if buffer < timedelta(0):
-        raise ValueError("Buffer must be non-negative")
+    # 2. Normalize busy intervals
+    busy = merge_intervals(busy_intervals)
+    busy = add_buffer(busy, buffer)
 
-    if n <= 0:
-        return []
-
-    # ---------- Helpers ----------
-    def to_dt(t: time) -> datetime:
-        return datetime.combine(day, t)
-
-    def clamp(start: datetime, end: datetime, window_start: datetime, window_end: datetime):
-        return max(start, window_start), min(end, window_end)
-
-    # ---------- Build working window ----------
-    work_start = to_dt(working_hours.start)
-    work_end = to_dt(working_hours.end)
-
-    # Apply candidate window if present
+    # 3. Apply candidate window restriction if provided
     if candidate_window:
-        cand_start = to_dt(candidate_window.start)
-        cand_end = to_dt(candidate_window.end)
+        working = TimeWindow(
+            start=max(working_hours.start, candidate_window.start),
+            end=min(working_hours.end, candidate_window.end)
+        )
+    else:
+        working = working_hours
 
-        if cand_start >= cand_end:
-            return []
+    # 4. Compute free gaps
+    gaps = get_free_gaps(working, busy)
 
-        work_start = max(work_start, cand_start)
-        work_end = min(work_end, cand_end)
+    # 5. Extract valid slots
+    valid_slots = []
 
-        if work_start >= work_end:
-            return []
+    for start_dt, end_dt in gaps:
+        current = start_dt
 
-    # ---------- Normalize busy intervals ----------
-    normalized = []
+        while current + duration <= end_dt:
+            valid_slots.append(Slot(start_time=current.time()))
+            current += timedelta(minutes=1)  # fine-grained deterministic stepping
 
-    for b in busy_intervals:
-        if b.start >= b.end:
-            continue  # skip invalid
+    # 6. Deterministic sorting (C1/C6)
+    valid_slots.sort(key=lambda s: s.start_time)
 
-        start = to_dt(b.start) - buffer
-        end = to_dt(b.end) + buffer
+    # 7. Limit results (R4 / AC3)
+    result = valid_slots[:n]
 
-        # clamp to working window
-        start, end = clamp(start, end, work_start, work_end)
+    # 8. Explicit no-availability handling (C5 / AC5 revision)
+    if not result:
+        return ["No available slots within constraints"]
 
-        if start < end:
-            normalized.append((start, end))
-
-    # sort + merge
-    normalized.sort()
-    merged = []
-
-    for interval in normalized:
-        if not merged:
-            merged.append(interval)
-        else:
-            prev_start, prev_end = merged[-1]
-            curr_start, curr_end = interval
-
-            if curr_start <= prev_end:  # overlap or touch
-                merged[-1] = (prev_start, max(prev_end, curr_end))
-            else:
-                merged.append(interval)
-
-    # ---------- Find free intervals ----------
-    free_intervals = []
-    cursor = work_start
-
-    for start, end in merged:
-        if cursor < start:
-            free_intervals.append((cursor, start))
-        cursor = max(cursor, end)
-
-    if cursor < work_end:
-        free_intervals.append((cursor, work_end))
-
-    # ---------- Generate slots ----------
-    slots = []
-
-    for free_start, free_end in free_intervals:
-        current = free_start
-
-        while current + duration <= free_end:
-            slots.append(Slot(start_time=current.time()))
-
-            if len(slots) >= n:
-                return slots
-
-            # move forward by duration (non-overlapping slots)
-            current += duration
-
-    return slots
+    return result

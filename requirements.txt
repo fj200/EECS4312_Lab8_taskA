@@ -1,4 +1,28 @@
 ## Student Name:
 ## Student ID: 
 
-Requirements #1:
+
+R1:The system shall produce deterministic ordering of appointment slots when provided identical inputs, including working hours, busy intervals, duration, and buffer time.
+Derived from: C1, C6
+
+R2:The system shall apply a fixed and consistent tie-breaking rule when multiple appointment slots have equal priority under scheduling constraints.
+Derived from: C4
+
+R3:The system shall produce concise outputs containing only relevant appointment slot recommendations, without additional extraneous information.
+Derived from: C2
+
+R4:The system shall limit the number of returned appointment slot suggestions to a specified maximum value (N).
+Derived from: C3
+
+R5:The system shall explicitly report when no valid appointment slots are available within the given constraints.
+Derived from: C5
+
+R6:The system shall ensure consistent behavior across repeated executions with identical inputs, including consistent filtering, ordering, and slot selection logic.
+Derived from: C6
+
+
+---------------------------------------------
+Revision Note 1
+Requirement updated: C5 / AC5 – No Availability Handling
+Reason: Inconsistency detected between “return explicit message” and exception-based handling. This created ambiguity in failure behavior.
+Action: Return a structured “no available slots” message instead of relying on exceptions.

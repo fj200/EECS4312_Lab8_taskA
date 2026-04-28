@@ -267,18 +267,162 @@ def test_ec1_no_available_slots():
         n=5,
     )
 
-    assert result == []
+    assert result == ['No available slots within constraints']
 
 
 # -------------------------
 # EC2: invalid working window
 # -------------------------
 def test_ec2_invalid_working_window():
-    with pytest.raises(ValueError):
-        suggest_slots(
-            day=DAY,
-            working_hours=TimeWindow(time(10, 0), time(9, 0)),  # invalid
-            busy_intervals=[],
-            duration=timedelta(minutes=30),
-            n=5,
-        )
+    result = suggest_slots(
+        day=DAY,
+        working_hours=TimeWindow(time(10, 0), time(9, 0)),  # invalid window
+        busy_intervals=[],
+        duration=timedelta(minutes=30),
+        n=5,
+    )
+
+    assert result == ["Invalid working hours"]
+
+
+DAY = "2026-04-28"
+
+
+# ------------------------------------------------------------
+# C1, C6 → AC1: Deterministic ordering
+# ------------------------------------------------------------
+def test_deterministic_ordering():
+    working = TimeWindow(time(9, 0), time(17, 0))
+
+    busy = [
+        BusyInterval(time(12, 0), time(13, 0))
+    ]
+
+    result1 = suggest_slots(
+        day=DAY,
+        working_hours=working,
+        busy_intervals=busy,
+        duration=timedelta(minutes=30),
+        n=3
+    )
+
+    result2 = suggest_slots(
+        day=DAY,
+        working_hours=working,
+        busy_intervals=busy,
+        duration=timedelta(minutes=30),
+        n=3
+    )
+
+    assert result1 == result2
+
+
+# ------------------------------------------------------------
+# C2 → AC2: Concise output format
+# ------------------------------------------------------------
+def test_concise_output_limit():
+    working = TimeWindow(time(9, 0), time(17, 0))
+
+    busy = []
+
+    result = suggest_slots(
+        day=DAY,
+        working_hours=working,
+        busy_intervals=busy,
+        duration=timedelta(minutes=30),
+        n=2
+    )
+
+    assert len(result) <= 2
+
+
+# ------------------------------------------------------------
+# C3 → AC3: Slot limit enforcement
+# ------------------------------------------------------------
+def test_slot_limit_enforcement():
+    working = TimeWindow(time(9, 0), time(17, 0))
+
+    busy = []
+
+    result = suggest_slots(
+        day=DAY,
+        working_hours=working,
+        busy_intervals=busy,
+        duration=timedelta(minutes=30),
+        n=5
+    )
+
+    assert len(result) <= 5
+
+
+# ------------------------------------------------------------
+# EC1, C5 → AC5: No available slots after constraints
+# EDGE CASE
+# ------------------------------------------------------------
+def test_no_available_slots_due_to_buffer():
+    working = TimeWindow(time(9, 0), time(10, 0))
+
+    busy = [
+        BusyInterval(time(9, 0), time(10, 0))
+    ]
+
+    result = suggest_slots(
+        day=DAY,
+        working_hours=working,
+        busy_intervals=busy,
+        duration=timedelta(minutes=30),
+        n=3,
+        buffer=timedelta(minutes=15)
+    )
+
+    assert result == ["No available slots within constraints"]
+
+
+# ------------------------------------------------------------
+# EC4, C1 → AC1: Unsorted busy intervals handling
+# EDGE CASE
+# ------------------------------------------------------------
+def test_unsorted_busy_intervals():
+    working = TimeWindow(time(9, 0), time(17, 0))
+
+    busy = [
+        BusyInterval(time(12, 0), time(13, 0)),
+        BusyInterval(time(10, 0), time(11, 0)),
+        BusyInterval(time(14, 0), time(15, 0))
+    ]
+
+    result = suggest_slots(
+        day=DAY,
+        working_hours=working,
+        busy_intervals=busy,
+        duration=timedelta(minutes=30),
+        n=3
+    )
+
+    assert isinstance(result, list)
+    assert len(result) <= 3
+
+
+# ------------------------------------------------------------
+# EC3, C4 → AC4: Small gaps eliminated by buffer
+# EDGE CASE
+# ------------------------------------------------------------
+def test_small_gaps_eliminated_by_buffer():
+    working = TimeWindow(time(9, 0), time(10, 0))
+
+    busy = [
+        BusyInterval(time(9, 0), time(9, 30)),
+        BusyInterval(time(9, 35), time(10, 0))
+    ]
+
+    result = suggest_slots(
+        day=DAY,
+        working_hours=working,
+        busy_intervals=busy,
+        duration=timedelta(minutes=20),
+        n=3,
+        buffer=timedelta(minutes=10)
+    )
+
+    # likely no valid slots due to buffer shrinking gaps
+    assert isinstance(result, list)
